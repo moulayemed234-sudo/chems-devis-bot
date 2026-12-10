@@ -1,26 +1,31 @@
-// Protected check of the AI parsing only (no WhatsApp, no PDF): /api/parse-test?key=VERIFY_TOKEN&text=...
+// Protected check of the AI parsing only (no WhatsApp, no PDF).
+//   /api/parse-test?key=VERIFY_TOKEN&id=abc&text=...   starts a test in the background
+//   /api/parse-test?key=VERIFY_TOKEN&result=abc        reads its result
+import { waitUntil } from "@vercel/functions";
+import { put, list } from "@vercel/blob";
 import { parseMessage } from "../lib/parse.js";
 
 export async function GET(request) {
   const u = new URL(request.url);
   if (!process.env.VERIFY_TOKEN || u.searchParams.get("key") !== process.env.VERIFY_TOKEN)
     return new Response("forbidden", { status: 403 });
-  if (u.searchParams.get("diag")) {
-    const t0 = Date.now(); let g = null;
-    if (u.searchParams.get("diag") === "2") { console.log("diag2 start");
-      try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-flash-latest"}:generateContent`, {
-          method: "POST", signal: AbortSignal.timeout(u.searchParams.get("diag") === "2" ? 25000 : 8000), headers: { "x-goog-api-key": process.env.GEMINI_API_KEY || "", "content-type": "application/json" },
-          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply with the word ok" }] }] }) });
-        g = { status: res.status, body: (await res.text()).slice(0, 400) };
-      } catch (e) { g = { fetchError: String(e), after: Date.now() - t0 }; }
-    }
-    return Response.json({ gemini: !!process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || null, ms: Date.now() - t0, g });
+
+  const rid = u.searchParams.get("result");
+  if (rid) {
+    const { blobs } = await list({ prefix: `tests/${rid}` });
+    if (!blobs.length) return Response.json({ status: "pending" });
+    return new Response(await (await fetch(blobs[0].url, { cache: "no-store" })).text(),
+      { headers: { "content-type": "application/json" } });
   }
-  try {
-    const r = await parseMessage(u.searchParams.get("text") || "", null);
-    return Response.json(r);
-  } catch (e) {
-    console.error("parse-test", e); return Response.json({ error: String(e.message || e) });
-  }
+
+  const id = (u.searchParams.get("id") || String(Date.now())).replace(/[^\w-]/g, "");
+  const text = u.searchParams.get("text") || "";
+  waitUntil((async () => {
+    const t0 = Date.now();
+    let out;
+    try { out = { ok: true, ms: Date.now() - t0, result: await parseMessage(text, null) }; out.ms = Date.now() - t0; }
+    catch (e) { out = { ok: false, ms: Date.now() - t0, error: String(e.message || e) }; }
+    await put(`tests/${id}.json`, JSON.stringify(out), { access: "public", addRandomSuffix: true, contentType: "application/json" });
+  })());
+  return Response.json({ started: id });
 }
