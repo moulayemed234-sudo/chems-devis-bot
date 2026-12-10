@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/webhook.js": { "includeFiles": "assets/**", "maxDuration": 60 }
+  }
+}

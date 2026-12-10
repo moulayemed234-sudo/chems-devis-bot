@@ -1,0 +1,12 @@
+{
+  "name": "chems-devis-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "@vercel/blob": "^1.1.1",
+    "@vercel/functions": "^2.2.0",
+    "pdf-lib": "1.17.1"
+  }
+}
