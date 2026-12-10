@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { waitUntil } from "@vercel/functions";
 import { buildDevisPdf, fileName, fmt, DevisError } from "../lib/devis.js";
 import { parseMessage } from "../lib/parse.js";
-import { sendText, sendPdf } from "../lib/whatsapp.js";
+import { sendText, sendPdf, downloadMedia } from "../lib/whatsapp.js";
 import * as store from "../lib/store.js";
 
 const digits = s => String(s || "").replace(/\D/g, "");
@@ -48,13 +48,19 @@ export async function handle(m) {
   const from = digits(m.from);
   if (!allowed().includes(from)) { console.warn("ignored message from", from); return; }
   if (await store.alreadySeen(m.id)) return;
-  if (m.type !== "text") { await sendText(from, "أرسل معلومات الديفي برسالة نصية من فضلك."); return; }
+  if (m.type !== "text" && m.type !== "audio") {
+    await sendText(from, "أرسل معلومات الديفي برسالة نصية أو برسالة صوتية من فضلك."); return;
+  }
 
-  const text = m.text.body.trim();
+  const text = m.type === "text" ? m.text.body.trim() : "";
   try {
     const last = await store.getLastDevis(from);
-    const r = await parseMessage(text, last);
-    if (r.action !== "devis" || !r.devis) { await sendText(from, r.message || "ما فهمت، أعد كتابة معلومات الديفي."); return; }
+    const audio = m.type === "audio" ? await downloadMedia(m.audio.id) : null;
+    const r = await parseMessage(text, last, audio);
+    const heard = audio && r.transcription ? `🎙️ فهمت: ${r.transcription}` : "";
+    if (r.action !== "devis" || !r.devis) {
+      await sendText(from, [heard, r.message || "ما فهمت، أعد إرسال معلومات الديفي."].filter(Boolean).join("\n\n")); return;
+    }
 
     const d = r.devis;
     if (!d.nouveau && last) d.numero = d.numero || last.numero;
@@ -63,8 +69,8 @@ export async function handle(m) {
 
     const { pdf, total } = await buildDevisPdf(d);
     const name = fileName(d);
-    const lines = d.lignes.map(l => `• ${l.designation} : ${fmt(l.qte).replace(",00", "")} × ${fmt(l.pu)} = ${fmt(l.qte * l.pu)}`);
-    const caption = [`Devis N° ${d.numero} — ${d.client || "N/A"}`, ...lines, `NET A PAYER : ${fmt(total)}`, r.message || ""]
+    const lines = d.lignes.map(l => `• ${l.designation}: ${fmt(l.qte).replace(",00", "")} × ${fmt(l.pu)} = ${fmt(l.qte * l.pu)}`);
+    const caption = [heard, `✅ ديفي رقم ${d.numero} — ${d.client || "N/A"}`, ...lines, `💰 المبلغ الإجمالي: ${fmt(total)}`, r.message || ""]
       .filter(Boolean).join("\n");
     await sendPdf(from, pdf, name, caption);
     await store.saveLastDevis(from, d);
