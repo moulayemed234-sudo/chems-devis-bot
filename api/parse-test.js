@@ -5,6 +5,18 @@ export async function GET(request) {
   const u = new URL(request.url);
   if (!process.env.VERIFY_TOKEN || u.searchParams.get("key") !== process.env.VERIFY_TOKEN)
     return new Response("forbidden", { status: 403 });
+  if (u.searchParams.get("diag")) {
+    const t0 = Date.now(); let g = null;
+    if (u.searchParams.get("diag") === "2") {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-flash-latest"}:generateContent`, {
+          method: "POST", headers: { "x-goog-api-key": process.env.GEMINI_API_KEY || "", "content-type": "application/json" },
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply with the word ok" }] }] }) });
+        g = { status: res.status, body: (await res.text()).slice(0, 400) };
+      } catch (e) { g = { fetchError: String(e) }; }
+    }
+    return Response.json({ gemini: !!process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || null, ms: Date.now() - t0, g });
+  }
   try {
     const r = await parseMessage(u.searchParams.get("text") || "", null);
     return Response.json(r);
