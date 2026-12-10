@@ -1,5 +1,6 @@
 {
   "functions": {
-    "api/webhook.js": { "includeFiles": "assets/**", "maxDuration": 60 }
+    "api/webhook.js": { "includeFiles": "assets/**", "maxDuration": 60 },
+    "api/parse-test.js": { "maxDuration": 60 }
   }
 }
