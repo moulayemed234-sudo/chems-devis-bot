@@ -10,6 +10,25 @@ export async function GET(request) {
   if (!process.env.VERIFY_TOKEN || u.searchParams.get("key") !== process.env.VERIFY_TOKEN)
     return new Response("forbidden", { status: 403 });
 
+  const speed = u.searchParams.get("speed");
+  if (speed) {
+    const id = "speed-" + speed;
+    waitUntil((async () => {
+      const out = {};
+      for (const model of ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]) {
+        const t0 = Date.now();
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: "POST", signal: AbortSignal.timeout(25000),
+            headers: { "x-goog-api-key": process.env.GEMINI_API_KEY, "content-type": "application/json" },
+            body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply with the word ok" }] }] }) });
+          out[model] = { status: r.status, ms: Date.now() - t0, body: (await r.text()).slice(0, 120) };
+        } catch (e) { out[model] = { error: String(e).slice(0, 80), ms: Date.now() - t0 }; }
+      }
+      await put(`tests/${id}.json`, JSON.stringify(out), { access: "public", addRandomSuffix: true, contentType: "application/json" });
+    })());
+    return Response.json({ started: id });
+  }
   const rid = u.searchParams.get("result");
   if (rid) {
     const { blobs } = await list({ prefix: `tests/${rid}` });
