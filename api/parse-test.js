@@ -9,6 +9,6 @@ export async function GET(request) {
     const r = await parseMessage(u.searchParams.get("text") || "", null);
     return Response.json(r);
   } catch (e) {
-    return Response.json({ error: String(e.message || e) }, { status: 500 });
+    console.error("parse-test", e); return Response.json({ error: String(e.message || e) });
   }
 }
