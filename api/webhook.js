@@ -2,7 +2,7 @@
 import crypto from "node:crypto";
 import { waitUntil } from "@vercel/functions";
 import { buildDevisPdf, fileName, fmt, DevisError } from "../lib/devis.js";
-import { parseMessage } from "../lib/parse.js";
+import { parseMessage, VoiceError } from "../lib/parse.js";
 import { sendText, sendPdf, downloadMedia } from "../lib/whatsapp.js";
 import * as store from "../lib/store.js";
 
@@ -77,7 +77,9 @@ export async function handle(m) {
     if (d.nouveau || !last) await store.recordNumero(d.numero);
   } catch (err) {
     console.error(err);
-    const msg = err instanceof DevisError ? err.message : "صار خطأ وما قدرت أسوي الديفي. جرّب مرة ثانية بعد شوية.";
+    const msg = err instanceof DevisError ? err.message
+      : err instanceof VoiceError ? "ما قدرت أسمع الرسالة الصوتية الحين. أرسل نفس المعلومات برسالة نصية، أو عاود الصوت بعد شوية."
+      : "صار خطأ وما قدرت أسوي الديفي. جرّب مرة ثانية بعد شوية.";
     await sendText(from, msg).catch(() => {});
   }
 }
